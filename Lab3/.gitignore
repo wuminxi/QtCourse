@@ -2,8 +2,6 @@ build/
 build-*/
 *.db
 *.db-journal
-*.txt
-HospitalSystem.exe
 *.o
 *.obj
 CMakeCache.txt
