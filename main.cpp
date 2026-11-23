@@ -8,3 +8,4 @@ int main(int argc, char *argv[])
     w.show();
     return a.exec();
 }
+// 实验2主函数入口
