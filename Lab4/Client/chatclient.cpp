@@ -3,6 +3,10 @@
 #include <QTcpSocket>
 #include <QAbstractSocket>
 #include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJsonParseError>
 #include <QJsonObject>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -88,7 +92,8 @@ void ChatClient::setConnected(bool connected, const QString &reason)
 void ChatClient::onConnectClicked()
 {
     if (!m_connected) {
-        if (m_nameEdit->text().trimmed().isEmpty()) {
+        m_selfName = m_nameEdit->text().trimmed();
+        if (m_selfName.isEmpty()) {
             appendMessage(QStringLiteral("请先输入昵称。"));
             return;
         }
@@ -115,6 +120,15 @@ void ChatClient::onConnectClicked()
     }
 }
 
+void ChatClient::sendJson(const QJsonObject &obj)
+{
+    if (!m_socket)
+        return;
+    QByteArray data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    data.append('\n');
+    m_socket->write(data);
+}
+
 void ChatClient::onSendClicked()
 {
     if (!m_connected || !m_socket) {
@@ -124,9 +138,10 @@ void ChatClient::onSendClicked()
     const QString text = m_msgEdit->text().trimmed();
     if (text.isEmpty())
         return;
-    // 阶段四：先按原始文本上行；阶段六替换为 JSON 组包
-    m_socket->write(text.toUtf8());
-    m_socket->write("\n");
+    QJsonObject msg;
+    msg[QStringLiteral("type")] = QStringLiteral("chat");
+    msg[QStringLiteral("text")] = text;
+    sendJson(msg);
     m_msgEdit->clear();
 }
 
@@ -141,20 +156,62 @@ void ChatClient::onReadyRead()
         m_buffer.remove(0, idx + 1);
         if (line.trimmed().isEmpty())
             continue;
-        // 阶段四：先按原始报文显示；阶段六替换为 JSON 解析
-        appendMessage(QString::fromUtf8(line));
+
+        QJsonParseError parseError;
+        QJsonDocument doc = QJsonDocument::fromJson(line, &parseError);
+        if (!doc.isObject()) {
+            appendMessage(QString::fromUtf8(line));
+            continue;
+        }
+        handleMessage(doc.object());
+    }
+}
+
+void ChatClient::handleMessage(const QJsonObject &obj)
+{
+    const QString type = obj.value(QStringLiteral("type")).toString();
+
+    if (type == QStringLiteral("loginAck")) {
+        if (obj.value(QStringLiteral("ok")).toBool()) {
+            appendMessage(QStringLiteral("登录成功，欢迎进入聊天室。"));
+        } else {
+            appendMessage(QStringLiteral("登录失败：%1").arg(obj.value(QStringLiteral("reason")).toString()));
+            if (m_socket)
+                m_socket->disconnectFromHost();
+        }
+    } else if (type == QStringLiteral("broadcast")) {
+        appendMessage(QStringLiteral("%1 %2：%3")
+                          .arg(obj.value(QStringLiteral("from")).toString(),
+                               obj.value(QStringLiteral("time")).toString(),
+                               obj.value(QStringLiteral("text")).toString()));
+    } else if (type == QStringLiteral("system")) {
+        appendMessage(QStringLiteral("【系统】%1").arg(obj.value(QStringLiteral("text")).toString()));
+    } else if (type == QStringLiteral("private")) {
+        appendMessage(QStringLiteral("【私聊 %1】%2")
+                          .arg(obj.value(QStringLiteral("from")).toString(),
+                               obj.value(QStringLiteral("text")).toString()));
+    } else if (type == QStringLiteral("userList")) {
+        m_userList->clear();
+        const QJsonArray users = obj.value(QStringLiteral("users")).toArray();
+        for (const auto &value : users)
+            m_userList->addItem(value.toString());
     }
 }
 
 void ChatClient::onConnected()
 {
     setConnected(true);
-    appendMessage(QStringLiteral("已连接到服务器。"));
+    appendMessage(QStringLiteral("已连接到服务器，正在上报昵称…"));
+    QJsonObject login;
+    login[QStringLiteral("type")] = QStringLiteral("login");
+    login[QStringLiteral("name")] = m_selfName;
+    sendJson(login);
 }
 
 void ChatClient::onDisconnected()
 {
     m_buffer.clear();
+    m_userList->clear();
     setConnected(false, QStringLiteral("服务器已断开"));
     appendMessage(QStringLiteral("与服务器的连接已断开。"));
 }

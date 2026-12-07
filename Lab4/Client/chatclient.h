@@ -30,10 +30,13 @@ private:
     void setupUi();
     void appendMessage(const QString &text);
     void setConnected(bool connected, const QString &reason = QString());
+    void sendJson(const QJsonObject &obj);
+    void handleMessage(const QJsonObject &obj);
 
     QTcpSocket *m_socket = nullptr;
     QByteArray m_buffer;
     bool m_connected = false;
+    QString m_selfName;
 
     QLineEdit *m_nameEdit = nullptr;
     QLineEdit *m_portEdit = nullptr;
