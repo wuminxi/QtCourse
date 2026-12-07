@@ -1,6 +1,8 @@
 #include "chatclient.h"
 
 #include <QTcpSocket>
+#include <QAbstractSocket>
+#include <QHostAddress>
 #include <QJsonObject>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -90,26 +92,78 @@ void ChatClient::onConnectClicked()
             appendMessage(QStringLiteral("请先输入昵称。"));
             return;
         }
-        appendMessage(QStringLiteral("连接按钮触发，socket 连接逻辑将在下一阶段接入。"));
-        // 阶段四：在此创建 QTcpSocket 并 connectToHost
-        setConnected(true);
+        bool ok = false;
+        quint16 port = static_cast<quint16>(m_portEdit->text().toUInt(&ok));
+        if (!ok || port == 0) {
+            appendMessage(QStringLiteral("端口号无效。"));
+            return;
+        }
+
+        if (!m_socket) {
+            m_socket = new QTcpSocket(this);
+            connect(m_socket, &QTcpSocket::connected, this, &ChatClient::onConnected);
+            connect(m_socket, &QTcpSocket::disconnected, this, &ChatClient::onDisconnected);
+            connect(m_socket, &QTcpSocket::readyRead, this, &ChatClient::onReadyRead);
+            connect(m_socket, &QAbstractSocket::errorOccurred, this, &ChatClient::onErrorOccurred);
+        }
+        appendMessage(QStringLiteral("正在连接服务器 127.0.0.1:%1 …").arg(port));
+        m_socket->connectToHost(QHostAddress::LocalHost, port);
     } else {
-        appendMessage(QStringLiteral("断开按钮触发，socket 关闭逻辑将在下一阶段接入。"));
-        // 阶段四：在此断开 socket
+        if (m_socket)
+            m_socket->disconnectFromHost();
         setConnected(false);
     }
 }
 
 void ChatClient::onSendClicked()
 {
-    if (!m_connected) {
+    if (!m_connected || !m_socket) {
         appendMessage(QStringLiteral("尚未连接服务器，无法发送。"));
         return;
     }
-    appendMessage(QStringLiteral("发送按钮触发，消息组包逻辑将在下一阶段接入。"));
+    const QString text = m_msgEdit->text().trimmed();
+    if (text.isEmpty())
+        return;
+    // 阶段四：先按原始文本上行；阶段六替换为 JSON 组包
+    m_socket->write(text.toUtf8());
+    m_socket->write("\n");
+    m_msgEdit->clear();
 }
 
-void ChatClient::onReadyRead() {}
-void ChatClient::onConnected() {}
-void ChatClient::onDisconnected() {}
-void ChatClient::onErrorOccurred() {}
+void ChatClient::onReadyRead()
+{
+    if (!m_socket)
+        return;
+    m_buffer += m_socket->readAll();
+    while (m_buffer.contains('\n')) {
+        int idx = m_buffer.indexOf('\n');
+        QByteArray line = m_buffer.left(idx);
+        m_buffer.remove(0, idx + 1);
+        if (line.trimmed().isEmpty())
+            continue;
+        // 阶段四：先按原始报文显示；阶段六替换为 JSON 解析
+        appendMessage(QString::fromUtf8(line));
+    }
+}
+
+void ChatClient::onConnected()
+{
+    setConnected(true);
+    appendMessage(QStringLiteral("已连接到服务器。"));
+}
+
+void ChatClient::onDisconnected()
+{
+    m_buffer.clear();
+    setConnected(false, QStringLiteral("服务器已断开"));
+    appendMessage(QStringLiteral("与服务器的连接已断开。"));
+}
+
+void ChatClient::onErrorOccurred()
+{
+    if (!m_socket)
+        return;
+    const QString err = m_socket->errorString();
+    setConnected(false, err);
+    appendMessage(QStringLiteral("连接出错：%1").arg(err));
+}
