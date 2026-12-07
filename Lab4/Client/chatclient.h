@@ -47,6 +47,7 @@ private:
     QPushButton *m_connectBtn = nullptr;
     QPushButton *m_sendBtn = nullptr;
     QListWidget *m_userList = nullptr;
+    QComboBox *m_targetCombo = nullptr;
     QTextEdit *m_chatEdit = nullptr;
     QLabel *m_stateLabel = nullptr;
 };

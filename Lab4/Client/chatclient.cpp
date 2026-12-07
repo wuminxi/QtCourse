@@ -15,6 +15,7 @@
 #include <QListWidget>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QComboBox>
 #include <QLabel>
 #include <QCloseEvent>
 #include <QDateTime>
@@ -62,6 +63,9 @@ void ChatClient::setupUi()
     mainLayout->addLayout(bodyLayout);
 
     auto *bottomLayout = new QHBoxLayout;
+    m_targetCombo = new QComboBox;
+    m_targetCombo->addItem(QStringLiteral("全体成员"), QString());
+    bottomLayout->addWidget(m_targetCombo);
     m_msgEdit = new QLineEdit;
     bottomLayout->addWidget(m_msgEdit, 1);
     m_sendBtn = new QPushButton(QStringLiteral("发送"));
@@ -139,9 +143,16 @@ void ChatClient::onSendClicked()
     const QString text = m_msgEdit->text().trimmed();
     if (text.isEmpty())
         return;
+    const QString to = m_targetCombo->currentData().toString();
     QJsonObject msg;
-    msg[QStringLiteral("type")] = QStringLiteral("chat");
-    msg[QStringLiteral("text")] = text;
+    if (to.isEmpty()) {
+        msg[QStringLiteral("type")] = QStringLiteral("chat");
+        msg[QStringLiteral("text")] = text;
+    } else {
+        msg[QStringLiteral("type")] = QStringLiteral("private");
+        msg[QStringLiteral("to")] = to;
+        msg[QStringLiteral("text")] = text;
+    }
     sendJson(msg);
     m_msgEdit->clear();
 }
@@ -193,9 +204,20 @@ void ChatClient::handleMessage(const QJsonObject &obj)
                                obj.value(QStringLiteral("text")).toString()));
     } else if (type == QStringLiteral("userList")) {
         m_userList->clear();
+        const QString currentTo = m_targetCombo->currentData().toString();
+        m_targetCombo->blockSignals(true);
+        m_targetCombo->clear();
+        m_targetCombo->addItem(QStringLiteral("全体成员"), QString());
         const QJsonArray users = obj.value(QStringLiteral("users")).toArray();
-        for (const auto &value : users)
-            m_userList->addItem(value.toString());
+        for (const auto &value : users) {
+            const QString name = value.toString();
+            m_userList->addItem(name);
+            if (name != m_selfName)
+                m_targetCombo->addItem(name, name);
+        }
+        int idx = m_targetCombo->findData(currentTo);
+        m_targetCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+        m_targetCombo->blockSignals(false);
     }
 }
 
