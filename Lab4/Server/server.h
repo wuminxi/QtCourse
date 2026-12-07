@@ -38,6 +38,7 @@ private:
     void broadcast(const QJsonObject &obj, ClientHandler *exclude = nullptr);
     ClientHandler *findByName(const QString &name);
     void broadcastUserList();
+    void stopServer();
 
     QTcpServer *m_tcpServer = nullptr;
     QList<ClientHandler *> m_clients;
