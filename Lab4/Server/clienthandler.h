@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QJsonObject>
+#include <QtGlobal>
 
 class QTcpSocket;
 
@@ -23,11 +24,13 @@ signals:
     void logMessage(const QString &msg);
 
 public slots:
+    void initSocket();
     void onReadyRead();
     void onDisconnected();
 
 private:
     QTcpSocket *m_socket = nullptr;
+    qintptr m_fd;
     QString m_name;
     QByteArray m_buffer;
 };

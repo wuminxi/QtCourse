@@ -3,10 +3,12 @@
 
 #include <QWidget>
 #include <QList>
+#include <QHash>
 #include <QMutex>
 #include <QJsonObject>
 
 class QTcpServer;
+class QThread;
 class ClientHandler;
 class QTextEdit;
 class QListWidget;
@@ -32,9 +34,11 @@ private:
     void appendLog(const QString &text);
     void setRunning(bool running);
     void refreshUserList();
+    void cleanupHandler(ClientHandler *handler);
 
     QTcpServer *m_tcpServer = nullptr;
     QList<ClientHandler *> m_clients;
+    QHash<ClientHandler *, QThread *> m_threads;
     QMutex m_mutex;
 
     QLineEdit *m_portEdit = nullptr;

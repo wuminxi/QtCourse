@@ -3,19 +3,55 @@
 #include <QTcpSocket>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QAbstractSocket>
 
 ClientHandler::ClientHandler(qintptr socketDescriptor, QObject *parent)
-    : QObject(parent)
+    : QObject(parent), m_fd(socketDescriptor) {}
+
+void ClientHandler::initSocket()
 {
-    Q_UNUSED(socketDescriptor)
-    // 阶段三创建 socket 并绑定描述符
+    m_socket = new QTcpSocket(this);
+    if (!m_socket->setSocketDescriptor(m_fd)) {
+        emit logMessage(QStringLiteral("套接字描述符绑定失败：%1").arg(m_socket->errorString()));
+        emit disconnected(this);
+        return;
+    }
+    connect(m_socket, &QTcpSocket::readyRead, this, &ClientHandler::onReadyRead);
+    connect(m_socket, &QTcpSocket::disconnected, this, &ClientHandler::onDisconnected);
+    emit logMessage(QStringLiteral("新客户端套接字已就绪，地址 %1:%2")
+                        .arg(m_socket->peerAddress().toString())
+                        .arg(m_socket->peerPort()));
 }
 
 void ClientHandler::sendJson(const QJsonObject &obj)
 {
-    Q_UNUSED(obj)
+    if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState)
+        return;
+    QByteArray data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    data.append('\n');
+    m_socket->write(data);
 }
 
-void ClientHandler::onReadyRead() {}
+void ClientHandler::onReadyRead()
+{
+    m_buffer += m_socket->readAll();
+    while (m_buffer.contains('\n')) {
+        int idx = m_buffer.indexOf('\n');
+        QByteArray line = m_buffer.left(idx);
+        m_buffer.remove(0, idx + 1);
+        if (line.trimmed().isEmpty())
+            continue;
+        // 阶段三：先按原始报文上交；阶段五替换为正式 JSON 解析
+        QJsonObject raw;
+        raw[QStringLiteral("type")] = QStringLiteral("raw");
+        raw[QStringLiteral("text")] = QString::fromUtf8(line);
+        emit messageReceived(this, raw);
+    }
+}
 
-void ClientHandler::onDisconnected() {}
+void ClientHandler::onDisconnected()
+{
+    emit logMessage(QStringLiteral("客户端断开连接：%1")
+                        .arg(m_name.isEmpty() ? QStringLiteral("未命名") : m_name));
+    emit disconnected(this);
+}

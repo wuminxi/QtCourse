@@ -2,7 +2,11 @@
 #include "clienthandler.h"
 
 #include <QTcpServer>
+#include <QTcpSocket>
+#include <QHostAddress>
+#include <QThread>
 #include <QJsonObject>
+#include <QMutexLocker>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
@@ -20,7 +24,10 @@ Server::Server(QWidget *parent)
     appendLog(QStringLiteral("服务端界面已初始化，槽函数与调试日志就绪。"));
 }
 
-Server::~Server() {}
+Server::~Server()
+{
+    stopServer();
+}
 
 void Server::setupUi()
 {
@@ -74,7 +81,7 @@ void Server::setRunning(bool running)
 
 void Server::refreshUserList()
 {
-    // 后续阶段接入用户列表刷新
+    // 阶段六接入在线用户列表刷新
 }
 
 void Server::onStartStopClicked()
@@ -86,27 +93,91 @@ void Server::onStartStopClicked()
             appendLog(QStringLiteral("端口号无效，请输入 1-65535 之间的整数。"));
             return;
         }
-        appendLog(QStringLiteral("启动按钮触发，端口 %1，监听逻辑将在下一阶段接入。").arg(port));
-        // 阶段三：在此创建 QTcpServer 并 listen
+        if (!m_tcpServer) {
+            m_tcpServer = new QTcpServer(this);
+            connect(m_tcpServer, &QTcpServer::newConnection, this, &Server::onNewConnection);
+        }
+        if (!m_tcpServer->listen(QHostAddress::Any, port)) {
+            appendLog(QStringLiteral("监听失败：%1").arg(m_tcpServer->errorString()));
+            return;
+        }
+        appendLog(QStringLiteral("服务器已启动，监听端口 %1。").arg(port));
         setRunning(true);
     } else {
-        appendLog(QStringLiteral("停止按钮触发，关闭监听逻辑将在下一阶段接入。"));
-        // 阶段三：在此关闭监听并清理客户端
-        setRunning(false);
+        stopServer();
     }
+}
+
+void Server::stopServer()
+{
+    if (m_tcpServer) {
+        m_tcpServer->close();
+    }
+    QMutexLocker lk(&m_mutex);
+    for (auto it = m_threads.begin(); it != m_threads.end(); ++it) {
+        QThread *thread = it.value();
+        thread->quit();
+        thread->wait(500);
+    }
+    m_threads.clear();
+    m_clients.clear();
+    lk.unlock();
+    refreshUserList();
+    appendLog(QStringLiteral("服务器已停止，所有客户端连接已清理。"));
+    setRunning(false);
 }
 
 void Server::onNewConnection()
 {
-    appendLog(QStringLiteral("onNewConnection 槽被触发（待接入 socket 接收）。"));
+    while (m_tcpServer->hasPendingConnections()) {
+        QTcpSocket *pending = m_tcpServer->nextPendingConnection();
+        qintptr fd = pending->socketDescriptor();
+        pending->deleteLater();
+
+        auto *thread = new QThread(this);
+        auto *handler = new ClientHandler(fd);
+        handler->moveToThread(thread);
+
+        connect(thread, &QThread::started, handler, &ClientHandler::initSocket);
+        connect(handler, &ClientHandler::messageReceived, this, &Server::onMessageReceived);
+        connect(handler, &ClientHandler::disconnected, this, &Server::onHandlerDisconnected);
+        connect(handler, &ClientHandler::logMessage, this, &Server::appendLog);
+        connect(thread, &QThread::finished, handler, &ClientHandler::deleteLater);
+        connect(thread, &QThread::finished, thread, &QThread::deleteLater);
+
+        QMutexLocker lk(&m_mutex);
+        m_clients.append(handler);
+        m_threads.insert(handler, thread);
+        lk.unlock();
+
+        thread->start();
+        appendLog(QStringLiteral("接入新连接，已分配独立工作线程。"));
+    }
 }
 
-void Server::onMessageReceived(ClientHandler *, const QJsonObject &)
+void Server::onMessageReceived(ClientHandler *sender, const QJsonObject &obj)
 {
-    appendLog(QStringLiteral("onMessageReceived 槽被触发（待接入 JSON 解析）。"));
+    Q_UNUSED(sender)
+    // 阶段三：暂只记录原始报文；阶段五接入 JSON 解析与广播
+    appendLog(QStringLiteral("收到报文：%1").arg(obj.value(QStringLiteral("text")).toString()));
 }
 
-void Server::onHandlerDisconnected(ClientHandler *)
+void Server::onHandlerDisconnected(ClientHandler *handler)
 {
-    appendLog(QStringLiteral("onHandlerDisconnected 槽被触发（待接入断线清理）。"));
+    cleanupHandler(handler);
+}
+
+void Server::cleanupHandler(ClientHandler *handler)
+{
+    QMutexLocker lk(&m_mutex);
+    m_clients.removeAll(handler);
+    QThread *thread = m_threads.take(handler);
+    lk.unlock();
+
+    if (thread) {
+        thread->quit();
+        thread->wait(500);
+    }
+    appendLog(QStringLiteral("连接已清理，当前在线 %1 人。").arg(m_clients.size()));
+    refreshUserList();
 }
