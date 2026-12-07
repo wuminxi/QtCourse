@@ -280,15 +280,33 @@ void Server::onHandlerDisconnected(ClientHandler *handler)
 
 void Server::cleanupHandler(ClientHandler *handler)
 {
-    QMutexLocker lk(&m_mutex);
-    m_clients.removeAll(handler);
-    QThread *thread = m_threads.take(handler);
-    lk.unlock();
+    QString name;
+    QThread *thread = nullptr;
+    {
+        QMutexLocker lk(&m_mutex);
+        if (!m_clients.contains(handler))
+            return;
+        name = handler->name();
+        m_clients.removeAll(handler);
+        thread = m_threads.take(handler);
+    }
 
     if (thread) {
         thread->quit();
         thread->wait(500);
     }
-    appendLog(QStringLiteral("连接已清理，当前在线 %1 人。").arg(m_clients.size()));
+
+    if (!name.isEmpty()) {
+        appendLog(QStringLiteral("%1 离开聊天室。").arg(name));
+        QJsonObject sys;
+        sys[QStringLiteral("type")] = QStringLiteral("system");
+        sys[QStringLiteral("text")] = QStringLiteral("%1 离开聊天室").arg(name);
+        broadcast(sys);
+    } else {
+        appendLog(QStringLiteral("未登录的连接被清理。"));
+    }
+
     refreshUserList();
+    broadcastUserList();
+    appendLog(QStringLiteral("连接已清理，当前在线 %1 人。").arg(m_clients.size()));
 }

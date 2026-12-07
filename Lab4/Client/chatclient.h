@@ -26,6 +26,9 @@ private slots:
     void onDisconnected();
     void onErrorOccurred();
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
     void setupUi();
     void appendMessage(const QString &text);

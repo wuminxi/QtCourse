@@ -16,6 +16,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QLabel>
+#include <QCloseEvent>
 #include <QDateTime>
 
 ChatClient::ChatClient(QWidget *parent)
@@ -221,6 +222,16 @@ void ChatClient::onErrorOccurred()
     if (!m_socket)
         return;
     const QString err = m_socket->errorString();
-    setConnected(false, err);
-    appendMessage(QStringLiteral("连接出错：%1").arg(err));
+    // 主动断开时可能触发一次错误提示，仅在仍处于连接状态时弹窗说明
+    if (m_connected) {
+        setConnected(false, err);
+        appendMessage(QStringLiteral("连接出错：%1").arg(err));
+    }
+}
+
+void ChatClient::closeEvent(QCloseEvent *event)
+{
+    if (m_socket && m_socket->state() == QAbstractSocket::ConnectedState)
+        m_socket->disconnectFromHost();
+    QWidget::closeEvent(event);
 }
