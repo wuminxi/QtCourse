@@ -1,0 +1,47 @@
+#ifndef SERVER_H
+#define SERVER_H
+
+#include <QWidget>
+#include <QList>
+#include <QMutex>
+#include <QJsonObject>
+
+class QTcpServer;
+class ClientHandler;
+class QTextEdit;
+class QListWidget;
+class QPushButton;
+class QLineEdit;
+class QLabel;
+
+class Server : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit Server(QWidget *parent = nullptr);
+    ~Server();
+
+private slots:
+    void onStartStopClicked();
+    void onNewConnection();
+    void onMessageReceived(ClientHandler *sender, const QJsonObject &obj);
+    void onHandlerDisconnected(ClientHandler *handler);
+
+private:
+    void setupUi();
+    void appendLog(const QString &text);
+    void refreshUserList();
+
+    QTcpServer *m_tcpServer = nullptr;
+    QList<ClientHandler *> m_clients;
+    QMutex m_mutex;
+
+    QLineEdit *m_portEdit = nullptr;
+    QPushButton *m_startStopBtn = nullptr;
+    QTextEdit *m_logEdit = nullptr;
+    QListWidget *m_userList = nullptr;
+    QLabel *m_stateLabel = nullptr;
+    bool m_running = false;
+};
+
+#endif // SERVER_H
