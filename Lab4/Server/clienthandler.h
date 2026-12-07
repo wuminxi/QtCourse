@@ -16,14 +16,13 @@ public:
     QString name() const { return m_name; }
     void setName(const QString &name) { m_name = name; }
 
-    void sendJson(const QJsonObject &obj);
-
 signals:
     void messageReceived(ClientHandler *sender, const QJsonObject &obj);
     void disconnected(ClientHandler *handler);
     void logMessage(const QString &msg);
 
 public slots:
+    void sendJson(const QJsonObject &obj);
     void initSocket();
     void onReadyRead();
     void onDisconnected();

@@ -35,6 +35,9 @@ private:
     void setRunning(bool running);
     void refreshUserList();
     void cleanupHandler(ClientHandler *handler);
+    void broadcast(const QJsonObject &obj, ClientHandler *exclude = nullptr);
+    ClientHandler *findByName(const QString &name);
+    void broadcastUserList();
 
     QTcpServer *m_tcpServer = nullptr;
     QList<ClientHandler *> m_clients;

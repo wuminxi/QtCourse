@@ -6,6 +6,7 @@
 #include <QHostAddress>
 #include <QThread>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QMutexLocker>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -81,7 +82,46 @@ void Server::setRunning(bool running)
 
 void Server::refreshUserList()
 {
-    // 阶段六接入在线用户列表刷新
+    m_userList->clear();
+    QMutexLocker lk(&m_mutex);
+    for (auto c : m_clients) {
+        m_userList->addItem(c->name().isEmpty() ? QStringLiteral("(未命名)") : c->name());
+    }
+    lk.unlock();
+}
+
+void Server::broadcast(const QJsonObject &obj, ClientHandler *exclude)
+{
+    QMutexLocker lk(&m_mutex);
+    for (auto c : m_clients) {
+        if (c == exclude)
+            continue;
+        QMetaObject::invokeMethod(c, "sendJson", Qt::QueuedConnection, Q_ARG(QJsonObject, obj));
+    }
+}
+
+ClientHandler *Server::findByName(const QString &name)
+{
+    QMutexLocker lk(&m_mutex);
+    for (auto c : m_clients) {
+        if (c->name() == name)
+            return c;
+    }
+    return nullptr;
+}
+
+void Server::broadcastUserList()
+{
+    QJsonArray names;
+    QMutexLocker lk(&m_mutex);
+    for (auto c : m_clients)
+        names.append(c->name());
+    lk.unlock();
+
+    QJsonObject obj;
+    obj[QStringLiteral("type")] = QStringLiteral("userList");
+    obj[QStringLiteral("users")] = names;
+    broadcast(obj);
 }
 
 void Server::onStartStopClicked()
@@ -157,9 +197,80 @@ void Server::onNewConnection()
 
 void Server::onMessageReceived(ClientHandler *sender, const QJsonObject &obj)
 {
-    Q_UNUSED(sender)
-    // 阶段三：暂只记录原始报文；阶段五接入 JSON 解析与广播
-    appendLog(QStringLiteral("收到报文：%1").arg(obj.value(QStringLiteral("text")).toString()));
+    const QString type = obj.value(QStringLiteral("type")).toString();
+
+    if (type == QStringLiteral("login")) {
+        QString name = obj.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty()) {
+            QJsonObject ack;
+            ack[QStringLiteral("type")] = QStringLiteral("loginAck");
+            ack[QStringLiteral("ok")] = false;
+            ack[QStringLiteral("reason")] = QStringLiteral("昵称不能为空");
+            QMetaObject::invokeMethod(sender, "sendJson", Qt::QueuedConnection, Q_ARG(QJsonObject, ack));
+            return;
+        }
+        if (findByName(name)) {
+            QJsonObject ack;
+            ack[QStringLiteral("type")] = QStringLiteral("loginAck");
+            ack[QStringLiteral("ok")] = false;
+            ack[QStringLiteral("reason")] = QStringLiteral("昵称已被占用");
+            QMetaObject::invokeMethod(sender, "sendJson", Qt::QueuedConnection, Q_ARG(QJsonObject, ack));
+            return;
+        }
+
+        sender->setName(name);
+        appendLog(QStringLiteral("%1 加入聊天室。").arg(name));
+
+        QJsonObject ack;
+        ack[QStringLiteral("type")] = QStringLiteral("loginAck");
+        ack[QStringLiteral("ok")] = true;
+        QMetaObject::invokeMethod(sender, "sendJson", Qt::QueuedConnection, Q_ARG(QJsonObject, ack));
+
+        refreshUserList();
+        broadcastUserList();
+
+        QJsonObject sys;
+        sys[QStringLiteral("type")] = QStringLiteral("system");
+        sys[QStringLiteral("text")] = QStringLiteral("%1 进入聊天室").arg(name);
+        broadcast(sys);
+        return;
+    }
+
+    if (type == QStringLiteral("chat")) {
+        const QString text = obj.value(QStringLiteral("text")).toString();
+        if (text.isEmpty())
+            return;
+        QJsonObject msg;
+        msg[QStringLiteral("type")] = QStringLiteral("broadcast");
+        msg[QStringLiteral("from")] = sender->name();
+        msg[QStringLiteral("text")] = text;
+        msg[QStringLiteral("time")] = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
+        broadcast(msg);
+        appendLog(QStringLiteral("[%1] %2").arg(sender->name(), text));
+        return;
+    }
+
+    if (type == QStringLiteral("private")) {
+        const QString to = obj.value(QStringLiteral("to")).toString();
+        const QString text = obj.value(QStringLiteral("text")).toString();
+        ClientHandler *target = findByName(to);
+        if (!target) {
+            QJsonObject reply;
+            reply[QStringLiteral("type")] = QStringLiteral("system");
+            reply[QStringLiteral("text")] = QStringLiteral("用户 %1 不在线，私聊发送失败。").arg(to);
+            QMetaObject::invokeMethod(sender, "sendJson", Qt::QueuedConnection, Q_ARG(QJsonObject, reply));
+            return;
+        }
+        QJsonObject msg;
+        msg[QStringLiteral("type")] = QStringLiteral("private");
+        msg[QStringLiteral("from")] = sender->name();
+        msg[QStringLiteral("text")] = text;
+        QMetaObject::invokeMethod(target, "sendJson", Qt::QueuedConnection, Q_ARG(QJsonObject, msg));
+        appendLog(QStringLiteral("私聊：%1 → %2：%3").arg(sender->name(), to, text));
+        return;
+    }
+
+    appendLog(QStringLiteral("未知报文类型：%1").arg(type));
 }
 
 void Server::onHandlerDisconnected(ClientHandler *handler)

@@ -3,6 +3,7 @@
 #include <QTcpSocket>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QAbstractSocket>
 
 ClientHandler::ClientHandler(qintptr socketDescriptor, QObject *parent)
@@ -41,11 +42,14 @@ void ClientHandler::onReadyRead()
         m_buffer.remove(0, idx + 1);
         if (line.trimmed().isEmpty())
             continue;
-        // 阶段三：先按原始报文上交；阶段五替换为正式 JSON 解析
-        QJsonObject raw;
-        raw[QStringLiteral("type")] = QStringLiteral("raw");
-        raw[QStringLiteral("text")] = QString::fromUtf8(line);
-        emit messageReceived(this, raw);
+
+        QJsonParseError parseError;
+        QJsonDocument doc = QJsonDocument::fromJson(line, &parseError);
+        if (!doc.isObject()) {
+            emit logMessage(QStringLiteral("收到无法解析的报文：%1").arg(QString::fromUtf8(line)));
+            continue;
+        }
+        emit messageReceived(this, doc.object());
     }
 }
 
