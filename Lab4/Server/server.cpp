@@ -1,5 +1,20 @@
 #include "server.h"
 #include "clienthandler.h"
+#include "banner.h"
+
+static const char *APP_QSS = R"(
+    QWidget { background-color: #f4f7fc; font-family: 'Microsoft YaHei'; font-size: 10pt; color: #334155; }
+    QGroupBox { border: 1px solid #dbe3f0; border-radius: 10px; margin-top: 12px; padding-top: 8px; }
+    QGroupBox::title { subcontrol-origin: margin; left: 10px; color: #1e3a8a; }
+    QPushButton { background-color: #3b82f6; color: white; border: none; border-radius: 8px; padding: 7px 16px; }
+    QPushButton:hover { background-color: #2563eb; }
+    QPushButton:disabled { background-color: #94a3b8; }
+    QLineEdit { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; }
+    QTextEdit, QListWidget { background: white; border: 1px solid #dbe3f0; border-radius: 10px; padding: 4px; }
+    QListWidget::item { padding: 4px; border-radius: 6px; }
+    QListWidget::item:selected { background: #dbeafe; color: #1e3a8a; }
+    QLabel { color: #334155; }
+)";
 
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -33,9 +48,16 @@ Server::~Server()
 void Server::setupUi()
 {
     setWindowTitle(QStringLiteral("聊天室服务器"));
-    resize(720, 480);
+    resize(760, 520);
+    setStyleSheet(QString::fromLatin1(APP_QSS));
 
     auto *mainLayout = new QVBoxLayout(this);
+    mainLayout->setSpacing(10);
+    mainLayout->setContentsMargins(12, 12, 12, 12);
+
+    auto *banner = new Banner(QStringLiteral("聊天室服务器"),
+                              QStringLiteral("多线程 TCP 并发 · 在线用户与运行日志"), this);
+    mainLayout->addWidget(banner);
 
     auto *topLayout = new QHBoxLayout;
     topLayout->addWidget(new QLabel(QStringLiteral("端口：")));
@@ -133,19 +155,25 @@ void Server::onStartStopClicked()
             appendLog(QStringLiteral("端口号无效，请输入 1-65535 之间的整数。"));
             return;
         }
-        if (!m_tcpServer) {
-            m_tcpServer = new QTcpServer(this);
-            connect(m_tcpServer, &QTcpServer::newConnection, this, &Server::onNewConnection);
-        }
-        if (!m_tcpServer->listen(QHostAddress::Any, port)) {
-            appendLog(QStringLiteral("监听失败：%1").arg(m_tcpServer->errorString()));
-            return;
-        }
-        appendLog(QStringLiteral("服务器已启动，监听端口 %1。").arg(port));
-        setRunning(true);
+        startServer(port);
     } else {
         stopServer();
     }
+}
+
+void Server::startServer(quint16 port)
+{
+    if (!m_tcpServer) {
+        m_tcpServer = new QTcpServer(this);
+        connect(m_tcpServer, &QTcpServer::newConnection, this, &Server::onNewConnection);
+    }
+    if (!m_tcpServer->listen(QHostAddress::Any, port)) {
+        appendLog(QStringLiteral("监听失败：%1").arg(m_tcpServer->errorString()));
+        return;
+    }
+    m_portEdit->setText(QString::number(port));
+    appendLog(QStringLiteral("服务器已启动，监听端口 %1。").arg(port));
+    setRunning(true);
 }
 
 void Server::stopServer()
@@ -170,15 +198,13 @@ void Server::stopServer()
 void Server::onNewConnection()
 {
     while (m_tcpServer->hasPendingConnections()) {
-        QTcpSocket *pending = m_tcpServer->nextPendingConnection();
-        qintptr fd = pending->socketDescriptor();
-        pending->deleteLater();
+        QTcpSocket *socket = m_tcpServer->nextPendingConnection();
 
         auto *thread = new QThread(this);
-        auto *handler = new ClientHandler(fd);
+        auto *handler = new ClientHandler(socket);
         handler->moveToThread(thread);
+        socket->moveToThread(thread);
 
-        connect(thread, &QThread::started, handler, &ClientHandler::initSocket);
         connect(handler, &ClientHandler::messageReceived, this, &Server::onMessageReceived);
         connect(handler, &ClientHandler::disconnected, this, &Server::onHandlerDisconnected);
         connect(handler, &ClientHandler::logMessage, this, &Server::appendLog);

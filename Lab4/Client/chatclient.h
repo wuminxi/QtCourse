@@ -17,6 +17,7 @@ class ChatClient : public QWidget
     Q_OBJECT
 public:
     explicit ChatClient(QWidget *parent = nullptr);
+    void autoConnect(const QString &name, quint16 port);
 
 private slots:
     void onConnectClicked();

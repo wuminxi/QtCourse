@@ -1,27 +1,21 @@
 #include "clienthandler.h"
 
 #include <QTcpSocket>
+#include <QAbstractSocket>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QAbstractSocket>
 
-ClientHandler::ClientHandler(qintptr socketDescriptor, QObject *parent)
-    : QObject(parent), m_fd(socketDescriptor) {}
-
-void ClientHandler::initSocket()
+ClientHandler::ClientHandler(QTcpSocket *socket, QObject *parent)
+    : QObject(parent), m_socket(socket)
 {
-    m_socket = new QTcpSocket(this);
-    if (!m_socket->setSocketDescriptor(m_fd)) {
-        emit logMessage(QStringLiteral("套接字描述符绑定失败：%1").arg(m_socket->errorString()));
-        emit disconnected(this);
-        return;
-    }
+    m_socket->setParent(this);
     connect(m_socket, &QTcpSocket::readyRead, this, &ClientHandler::onReadyRead);
     connect(m_socket, &QTcpSocket::disconnected, this, &ClientHandler::onDisconnected);
-    emit logMessage(QStringLiteral("新客户端套接字已就绪，地址 %1:%2")
-                        .arg(m_socket->peerAddress().toString())
-                        .arg(m_socket->peerPort()));
+    connect(m_socket, &QAbstractSocket::errorOccurred, this,
+            [this](QAbstractSocket::SocketError) {
+                emit logMessage(QStringLiteral("套接字提示：%1").arg(m_socket->errorString()));
+            });
 }
 
 void ClientHandler::sendJson(const QJsonObject &obj)

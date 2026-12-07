@@ -1,4 +1,19 @@
 #include "chatclient.h"
+#include "banner.h"
+
+static const char *APP_QSS = R"(
+    QWidget { background-color: #f4f7fc; font-family: 'Microsoft YaHei'; font-size: 10pt; color: #334155; }
+    QGroupBox { border: 1px solid #dbe3f0; border-radius: 10px; margin-top: 12px; padding-top: 8px; }
+    QGroupBox::title { subcontrol-origin: margin; left: 10px; color: #1e3a8a; }
+    QPushButton { background-color: #3b82f6; color: white; border: none; border-radius: 8px; padding: 7px 16px; }
+    QPushButton:hover { background-color: #2563eb; }
+    QPushButton:disabled { background-color: #94a3b8; }
+    QLineEdit, QComboBox { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; }
+    QTextEdit, QListWidget { background: white; border: 1px solid #dbe3f0; border-radius: 10px; padding: 4px; }
+    QListWidget::item { padding: 4px; border-radius: 6px; }
+    QListWidget::item:selected { background: #dbeafe; color: #1e3a8a; }
+    QLabel { color: #334155; }
+)";
 
 #include <QTcpSocket>
 #include <QAbstractSocket>
@@ -30,9 +45,16 @@ ChatClient::ChatClient(QWidget *parent)
 void ChatClient::setupUi()
 {
     setWindowTitle(QStringLiteral("聊天室客户端"));
-    resize(720, 500);
+    resize(760, 540);
+    setStyleSheet(QString::fromLatin1(APP_QSS));
 
     auto *mainLayout = new QVBoxLayout(this);
+    mainLayout->setSpacing(10);
+    mainLayout->setContentsMargins(12, 12, 12, 12);
+
+    auto *banner = new Banner(QStringLiteral("聊天室客户端"),
+                              QStringLiteral("登录昵称 · 广播消息 · 私聊中转"), this);
+    mainLayout->addWidget(banner);
 
     auto *topLayout = new QHBoxLayout;
     topLayout->addWidget(new QLabel(QStringLiteral("昵称：")));
@@ -92,6 +114,13 @@ void ChatClient::setConnected(bool connected, const QString &reason)
     m_portEdit->setEnabled(!connected);
     m_sendBtn->setEnabled(connected);
     m_msgEdit->setEnabled(connected);
+}
+
+void ChatClient::autoConnect(const QString &name, quint16 port)
+{
+    m_nameEdit->setText(name);
+    m_portEdit->setText(QString::number(port));
+    onConnectClicked();
 }
 
 void ChatClient::onConnectClicked()

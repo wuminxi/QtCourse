@@ -23,6 +23,9 @@ public:
     explicit Server(QWidget *parent = nullptr);
     ~Server();
 
+public slots:
+    void startServer(quint16 port);
+
 private slots:
     void onStartStopClicked();
     void onNewConnection();
