@@ -29,6 +29,7 @@ private slots:
 private:
     void setupUi();
     void appendMessage(const QString &text);
+    void setConnected(bool connected, const QString &reason = QString());
 
     QTcpSocket *m_socket = nullptr;
     QByteArray m_buffer;

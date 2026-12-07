@@ -71,8 +71,44 @@ void ChatClient::appendMessage(const QString &text)
                            .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss")), text));
 }
 
-void ChatClient::onConnectClicked() {}
-void ChatClient::onSendClicked() {}
+void ChatClient::setConnected(bool connected, const QString &reason)
+{
+    m_connected = connected;
+    m_stateLabel->setText(connected ? QStringLiteral("状态：已连接")
+                                    : QStringLiteral("状态：未连接") + (reason.isEmpty() ? QString() : QStringLiteral("（%1）").arg(reason)));
+    m_connectBtn->setText(connected ? QStringLiteral("断开连接") : QStringLiteral("连接服务器"));
+    m_nameEdit->setEnabled(!connected);
+    m_portEdit->setEnabled(!connected);
+    m_sendBtn->setEnabled(connected);
+    m_msgEdit->setEnabled(connected);
+}
+
+void ChatClient::onConnectClicked()
+{
+    if (!m_connected) {
+        if (m_nameEdit->text().trimmed().isEmpty()) {
+            appendMessage(QStringLiteral("请先输入昵称。"));
+            return;
+        }
+        appendMessage(QStringLiteral("连接按钮触发，socket 连接逻辑将在下一阶段接入。"));
+        // 阶段四：在此创建 QTcpSocket 并 connectToHost
+        setConnected(true);
+    } else {
+        appendMessage(QStringLiteral("断开按钮触发，socket 关闭逻辑将在下一阶段接入。"));
+        // 阶段四：在此断开 socket
+        setConnected(false);
+    }
+}
+
+void ChatClient::onSendClicked()
+{
+    if (!m_connected) {
+        appendMessage(QStringLiteral("尚未连接服务器，无法发送。"));
+        return;
+    }
+    appendMessage(QStringLiteral("发送按钮触发，消息组包逻辑将在下一阶段接入。"));
+}
+
 void ChatClient::onReadyRead() {}
 void ChatClient::onConnected() {}
 void ChatClient::onDisconnected() {}

@@ -17,7 +17,7 @@ Server::Server(QWidget *parent)
     : QWidget(parent)
 {
     setupUi();
-    appendLog(QStringLiteral("服务端界面已初始化，等待网络模块接入。"));
+    appendLog(QStringLiteral("服务端界面已初始化，槽函数与调试日志就绪。"));
 }
 
 Server::~Server() {}
@@ -64,6 +64,14 @@ void Server::appendLog(const QString &text)
                           .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss")), text));
 }
 
+void Server::setRunning(bool running)
+{
+    m_running = running;
+    m_stateLabel->setText(running ? QStringLiteral("状态：监听中") : QStringLiteral("状态：未启动"));
+    m_startStopBtn->setText(running ? QStringLiteral("停止服务器") : QStringLiteral("启动服务器"));
+    m_portEdit->setEnabled(!running);
+}
+
 void Server::refreshUserList()
 {
     // 后续阶段接入用户列表刷新
@@ -71,11 +79,34 @@ void Server::refreshUserList()
 
 void Server::onStartStopClicked()
 {
-    appendLog(QStringLiteral("启动/停止逻辑待实现。"));
+    if (!m_running) {
+        bool ok = false;
+        quint16 port = static_cast<quint16>(m_portEdit->text().toUInt(&ok));
+        if (!ok || port == 0) {
+            appendLog(QStringLiteral("端口号无效，请输入 1-65535 之间的整数。"));
+            return;
+        }
+        appendLog(QStringLiteral("启动按钮触发，端口 %1，监听逻辑将在下一阶段接入。").arg(port));
+        // 阶段三：在此创建 QTcpServer 并 listen
+        setRunning(true);
+    } else {
+        appendLog(QStringLiteral("停止按钮触发，关闭监听逻辑将在下一阶段接入。"));
+        // 阶段三：在此关闭监听并清理客户端
+        setRunning(false);
+    }
 }
 
-void Server::onNewConnection() {}
+void Server::onNewConnection()
+{
+    appendLog(QStringLiteral("onNewConnection 槽被触发（待接入 socket 接收）。"));
+}
 
-void Server::onMessageReceived(ClientHandler *, const QJsonObject &) {}
+void Server::onMessageReceived(ClientHandler *, const QJsonObject &)
+{
+    appendLog(QStringLiteral("onMessageReceived 槽被触发（待接入 JSON 解析）。"));
+}
 
-void Server::onHandlerDisconnected(ClientHandler *) {}
+void Server::onHandlerDisconnected(ClientHandler *)
+{
+    appendLog(QStringLiteral("onHandlerDisconnected 槽被触发（待接入断线清理）。"));
+}

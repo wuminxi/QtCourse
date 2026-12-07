@@ -30,6 +30,7 @@ private slots:
 private:
     void setupUi();
     void appendLog(const QString &text);
+    void setRunning(bool running);
     void refreshUserList();
 
     QTcpServer *m_tcpServer = nullptr;
