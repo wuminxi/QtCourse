@@ -4,14 +4,15 @@
 
 static const char *APP_QSS = R"(
     QWidget { background-color: #f4f7fc; font-family: 'Microsoft YaHei'; font-size: 10pt; color: #334155; }
-    QGroupBox { border: 1px solid #dbe3f0; border-radius: 10px; margin-top: 12px; padding-top: 8px; }
-    QGroupBox::title { subcontrol-origin: margin; left: 10px; color: #1e3a8a; }
-    QPushButton { background-color: #3b82f6; color: white; border: none; border-radius: 8px; padding: 7px 16px; }
-    QPushButton:hover { background-color: #2563eb; }
+    QGroupBox { border: 1px solid #dbe3f0; border-radius: 12px; margin-top: 14px; padding-top: 10px; background: #ffffff; }
+    QGroupBox::title { subcontrol-origin: margin; left: 12px; color: #1e3a8a; font-weight: bold; }
+    QPushButton { background-color: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0,#60a5fa,stop:1,#3b82f6); color: white; border: none; border-radius: 9px; padding: 8px 18px; }
+    QPushButton:hover { background-color: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0,#3b82f6,stop:1,#2563eb); }
     QPushButton:disabled { background-color: #94a3b8; }
-    QLineEdit { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; }
-    QTextEdit, QListWidget { background: white; border: 1px solid #dbe3f0; border-radius: 10px; padding: 4px; }
-    QListWidget::item { padding: 4px; border-radius: 6px; }
+    QLineEdit { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 7px 10px; }
+    QLineEdit:focus { border: 1px solid #3b82f6; }
+    QTextEdit, QListWidget { background: #f8fafc; border: 1px solid #dbe3f0; border-radius: 12px; padding: 6px; }
+    QListWidget::item { padding: 7px 10px; border-radius: 8px; }
     QListWidget::item:selected { background: #dbeafe; color: #1e3a8a; }
     QLabel { color: #334155; }
 )";
